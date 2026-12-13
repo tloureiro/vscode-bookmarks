@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { randomUUID } from 'node:crypto';
-import { Bookmark, label, reorder, renamePaths } from './model';
+import { Bookmark, BookmarkTarget, label, normalizeUrl, reorder, renamePaths } from './model';
 import { BookmarkStore, configUri, relativeTarget } from './store';
 
 type RootNode = { type: 'root'; root: vscode.WorkspaceFolder };
@@ -32,8 +32,10 @@ export class BookmarksProvider implements vscode.TreeDataProvider<Node>, vscode.
       const config = await this.store.read(root);
       return await Promise.all(config.bookmarks.map(async bookmark => {
         let missing = false, directory = false;
-        try { directory = !!((await vscode.workspace.fs.stat(vscode.Uri.joinPath(root.uri, bookmark.path))).type & vscode.FileType.Directory); }
-        catch { missing = true; }
+        if (bookmark.path !== undefined) {
+          try { directory = !!((await vscode.workspace.fs.stat(vscode.Uri.joinPath(root.uri, bookmark.path))).type & vscode.FileType.Directory); }
+          catch { missing = true; }
+        }
         return { type: 'bookmark' as const, root, bookmark, missing, directory };
       }));
     } catch (error) {
@@ -54,14 +56,21 @@ export class BookmarksProvider implements vscode.TreeDataProvider<Node>, vscode.
       item.command = { command: 'projectBookmarks.editConfig', title: 'Edit Configuration', arguments: [node] };
       return item;
     }
-    const uri = vscode.Uri.joinPath(node.root.uri, node.bookmark.path);
-    const item = new vscode.TreeItem(label(node.bookmark, node.root.name));
-    item.id = `${node.root.uri.toString()}#${node.bookmark.id}`;
-    item.resourceUri = uri;
+    const bookmark = node.bookmark;
+    const name = label(bookmark, node.root.name);
+    const item = new vscode.TreeItem(name);
+    item.id = `${node.root.uri.toString()}#${bookmark.id}`;
     item.contextValue = 'bookmark';
-    item.iconPath = node.missing ? new vscode.ThemeIcon('warning') : node.directory ? vscode.ThemeIcon.Folder : vscode.ThemeIcon.File;
-    item.tooltip = `${label(node.bookmark, node.root.name)}\n${node.root.name}/${node.bookmark.path}${node.missing ? '\nTarget unavailable. Restore it, edit its path in configuration, or remove the bookmark.' : ''}`;
-    item.accessibilityInformation = { label: `${label(node.bookmark, node.root.name)}, ${node.missing ? 'unavailable' : node.directory ? 'folder' : 'file'}, ${node.bookmark.path}` };
+    if (bookmark.url !== undefined) {
+      item.iconPath = new vscode.ThemeIcon('link-external');
+      item.tooltip = `${bookmark.url}\nOpen in default browser`;
+      item.accessibilityInformation = { label: `${name}, web link, opens in default browser` };
+    } else {
+      item.resourceUri = vscode.Uri.joinPath(node.root.uri, bookmark.path);
+      item.iconPath = node.missing ? new vscode.ThemeIcon('warning') : node.directory ? vscode.ThemeIcon.Folder : vscode.ThemeIcon.File;
+      item.tooltip = `${name}\n${node.root.name}/${bookmark.path}${node.missing ? '\nTarget unavailable. Restore it, edit its path in configuration, or remove the bookmark.' : ''}`;
+      item.accessibilityInformation = { label: `${name}, ${node.missing ? 'unavailable' : node.directory ? 'folder' : 'file'}, ${bookmark.path}` };
+    }
     item.command = { command: 'projectBookmarks.open', title: 'Open Bookmark', arguments: [node] };
     return item;
   }
@@ -87,13 +96,20 @@ async function chooseRoot(): Promise<vscode.WorkspaceFolder | undefined> {
   return (await vscode.window.showQuickPick(roots.map(root => ({ label: root.name, description: root.uri.fsPath, root })), { placeHolder: 'Choose a project' }))?.root;
 }
 export async function openBookmark(node: BookmarkNode): Promise<void> {
-  const uri = vscode.Uri.joinPath(node.root.uri, node.bookmark.path);
+  const bookmark = node.bookmark;
   try {
+    if (bookmark.url !== undefined) {
+      const url = new URL(normalizeUrl(bookmark.url)).href;
+      // VS Code's opener accepts strings at runtime and preserves their URL escapes.
+      if (!await vscode.env.openExternal(url as unknown as vscode.Uri)) throw new Error('The system browser could not open the link.');
+      return;
+    }
+    const uri = vscode.Uri.joinPath(node.root.uri, bookmark.path);
     const stat = await vscode.workspace.fs.stat(uri);
     await vscode.commands.executeCommand('revealInExplorer', uri);
     if (!(stat.type & vscode.FileType.Directory)) await vscode.commands.executeCommand('vscode.open', uri, { preview: false, preserveFocus: false });
   } catch (error) {
-    const choice = await vscode.window.showWarningMessage(`Cannot open ${node.bookmark.path}: ${message(error)}`, 'Edit Configuration');
+    const choice = await vscode.window.showWarningMessage(`Cannot open ${bookmark.url ?? bookmark.path}: ${message(error)}`, 'Edit Configuration');
     if (choice) await vscode.commands.executeCommand('projectBookmarks.editConfig', node);
   }
 }
@@ -103,8 +119,8 @@ async function pickBookmark(provider: BookmarksProvider): Promise<BookmarkNode |
   const nodes = groups.flat();
   const items = nodes.filter(node => node.type === 'bookmark').map(node => ({
     label: label(node.bookmark, node.root.name),
-    description: roots.length > 1 ? `${node.root.name}/${node.bookmark.path}` : node.bookmark.path,
-    detail: node.missing ? 'Target unavailable' : undefined,
+    description: node.bookmark.url ?? (roots.length > 1 ? `${node.root.name}/${node.bookmark.path}` : node.bookmark.path),
+    detail: node.bookmark.url !== undefined && roots.length > 1 ? node.root.name : node.missing ? 'Target unavailable' : undefined,
     node,
   }));
   if (!items.length) {
@@ -116,7 +132,7 @@ async function pickBookmark(provider: BookmarksProvider): Promise<BookmarkNode |
 
   const selected = await vscode.window.showQuickPick(items, {
     title: 'Bookmarks',
-    placeHolder: 'Filter by name or path',
+    placeHolder: 'Filter by name, path, or URL',
     matchOnDescription: true,
   });
   return selected?.node;
@@ -131,6 +147,25 @@ export function activate(context: vscode.ExtensionContext): BookmarksProvider {
     const bookmark = node?.type === 'bookmark' ? node : await pickBookmark(provider);
     if (bookmark) await openBookmark(bookmark);
   });
+  const addBookmark = async (root: vscode.WorkspaceFolder, target: BookmarkTarget) => {
+    const matches = (bookmark: Bookmark) => bookmark.path === target.path && bookmark.url === target.url;
+    const existing = (await provider.store.read(root)).bookmarks.find(matches);
+    if (existing) {
+      const nodes = await provider.getChildren({ type: 'root', root });
+      const node = nodes.find(n => n.type === 'bookmark' && n.bookmark.id === existing.id);
+      if (node) await view.reveal(node, { select: true, focus: true });
+      return;
+    }
+    const alias = await vscode.window.showInputBox({
+      title: 'Bookmark alias',
+      prompt: target.url === undefined ? 'Leave blank to use the file or folder name.' : 'Leave blank to show the full URL.',
+    });
+    if (alias === undefined) return;
+    await provider.store.update(root, config => {
+      if (!config.bookmarks.some(matches)) config.bookmarks.push({ id: randomUUID(), ...target, alias });
+    });
+    provider.refresh();
+  };
   register('add', async (input?: vscode.Uri) => {
     let uri = input instanceof vscode.Uri ? input : undefined;
     if (!uri) {
@@ -142,23 +177,29 @@ export function activate(context: vscode.ExtensionContext): BookmarksProvider {
     const path = root && relativeTarget(root, uri);
     if (!root || path === undefined) throw new Error('Choose a file or folder inside an opened project.');
     await vscode.workspace.fs.stat(uri);
-    const existing = (await provider.store.read(root)).bookmarks.find(b => b.path === path);
-    if (existing) {
-      const nodes = await provider.getChildren({ type: 'root', root });
-      const node = nodes.find(n => n.type === 'bookmark' && n.bookmark.id === existing.id);
-      if (node) await view.reveal(node, { select: true, focus: true });
-      return;
-    }
-    const alias = await vscode.window.showInputBox({ title: 'Bookmark alias', prompt: 'Leave blank to use the file or folder name.' });
-    if (alias === undefined) return;
-    await provider.store.update(root, config => {
-      if (!config.bookmarks.some(b => b.path === path)) config.bookmarks.push({ id: randomUUID(), path, ...(alias.trim() ? { alias: alias.trim() } : {}) });
+    await addBookmark(root, { path });
+  });
+  register('addLink', async () => {
+    const root = await chooseRoot();
+    if (!root) return;
+    const url = await vscode.window.showInputBox({
+      title: 'Add Link Bookmark',
+      prompt: 'Enter the web URL to open in your default browser.',
+      placeHolder: 'https://example.com/docs#overview',
+      validateInput: value => {
+        try { normalizeUrl(value); return undefined; }
+        catch (error) { return message(error); }
+      },
     });
-    provider.refresh();
+    if (url !== undefined) await addBookmark(root, { url: normalizeUrl(url) });
   });
   register('rename', async (node?: BookmarkNode) => {
     if (node?.type !== 'bookmark') return;
-    const alias = await vscode.window.showInputBox({ title: 'Rename bookmark alias', value: node.bookmark.alias ?? '', prompt: 'Leave blank to use the file or folder name.' });
+    const alias = await vscode.window.showInputBox({
+      title: 'Rename bookmark alias',
+      value: node.bookmark.alias ?? '',
+      prompt: node.bookmark.url === undefined ? 'Leave blank to use the file or folder name.' : 'Leave blank to show the full URL.',
+    });
     if (alias === undefined) return;
     await provider.store.update(node.root, config => {
       const bookmark = config.bookmarks.find(b => b.id === node.bookmark.id);
@@ -188,7 +229,7 @@ export function activate(context: vscode.ExtensionContext): BookmarksProvider {
           const moves = event.files.map(f => ({ from: relativeTarget(root, f.oldUri), to: relativeTarget(root, f.newUri) })).filter((f): f is { from: string; to: string } => f.from !== undefined && f.to !== undefined);
           if (!moves.length) continue;
           const current = await provider.store.read(root);
-          if (!moves.some(m => current.bookmarks.some(b => b.path === m.from || b.path.startsWith(m.from + '/')))) continue;
+          if (!moves.some(m => current.bookmarks.some(b => b.path === m.from || b.path?.startsWith(m.from + '/')))) continue;
           await provider.store.update(root, config => { for (const move of moves) config.bookmarks = renamePaths(config.bookmarks, move.from, move.to); });
         }
         provider.refresh();

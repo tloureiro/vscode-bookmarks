@@ -6,11 +6,13 @@
     "version": { "const": 1 },
     "bookmarks": {
       "type": "array", "items": {
-        "type": "object", "additionalProperties": false, "required": ["id", "path"],
+        "type": "object", "additionalProperties": false, "required": ["id"],
+        "oneOf": [{ "required": ["path"] }, { "required": ["url"] }],
         "properties": {
           "id": { "type": "string", "minLength": 1 },
           "path": { "type": "string", "minLength": 1, "description": "Forward-slash path relative to this workspace root. Use . for the root." },
-          "alias": { "type": "string", "description": "Optional label; blank uses the file or folder name." }
+          "url": { "type": "string", "pattern": "^\\s*[Hh][Tt][Tt][Pp][Ss]?://[^/?#\\s\\\\]+[^\\s\\\\]*\\s*$", "description": "Full HTTP or HTTPS URL to open in the default browser." },
+          "alias": { "type": "string", "description": "Optional label. A blank alias uses the file or folder name or the full URL." }
         }
       }
     }

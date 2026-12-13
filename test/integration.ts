@@ -41,6 +41,31 @@ export async function run(): Promise<void> {
     const [firstNode] = await provider.getChildren(roots[0]);
     return firstNode?.type === 'bookmark' && firstNode.bookmark.path === 'guides';
   }, 'rename persists the new folder path');
+  const url = 'https://example.com/a%2Fb?search=x%26y#guide';
+  await provider.store.update(first, config => { config.bookmarks.unshift({ id: 'link', url, alias: 'Guide' }); });
+  const [link] = await provider.getChildren(roots[0]);
+  assert.equal(link.type, 'bookmark');
+  assert.equal(link.missing, false);
+  const linkItem = provider.getTreeItem(link);
+  assert.equal(linkItem.label, 'Guide');
+  assert.equal(linkItem.resourceUri, undefined);
+  assert.ok(String(linkItem.tooltip).includes(url));
+  const openExternal = vscode.env.openExternal;
+  const opened: string[] = [];
+  vscode.env.openExternal = async target => { opened.push(target.toString()); return true; };
+  try {
+    await vscode.commands.executeCommand('projectBookmarks.open', link);
+    assert.deepEqual(opened, [url]);
+    const pickingLink = vscode.commands.executeCommand('projectBookmarks.open');
+    await eventually(async () => {
+      await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+      return opened.length === 2;
+    }, 'the picker opens the first web bookmark');
+    await pickingLink;
+    assert.deepEqual(opened, [url, url]);
+  } finally {
+    vscode.env.openExternal = openExternal;
+  }
   const refreshed = new Promise<void>((resolve, reject) => {
     const timeout = setTimeout(() => { listener.dispose(); reject(new Error('Configuration watcher did not refresh the tree.')); }, 5000);
     const listener = provider.onDidChangeTreeData(async () => {

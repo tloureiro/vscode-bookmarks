@@ -1,6 +1,6 @@
 # Project Bookmarks
 
-Quick access to individual files and folders in your project's Explorer sidebar.
+Quick access to files, folders, and web links in your project's Explorer sidebar.
 
 ## Install
 
@@ -16,13 +16,14 @@ The script installs locked development dependencies, builds a VSIX, and installs
 
 - Open a project and find **Bookmarks** in Explorer. Drag its header to position it near Outline or Timeline, and resize it using the divider.
 - Right-click a file or folder → **Add Bookmark**, or use the Bookmarks header's **+** button. Enter an alias, or leave it blank to use the target's name.
-- Click a bookmark to reveal its target in Explorer. Files also open in a persistent editor tab; folders are selected without changing the workspace.
-- Press **Ctrl+B** or run **Project Bookmarks: Open Bookmark** to search bookmarks from every folder in the workspace. Type to filter by name or path, use the arrow keys to select, and press **Enter** to open. The shortcut takes over VS Code's default **Ctrl+B** in an open workspace.
-- Hover for the full relative path. Use the entry's pencil to change its alias and the × to remove it.
+- Click the link icon in the Bookmarks header or run **Project Bookmarks: Add Link Bookmark**. Paste a full `https://` or `http://` URL and enter an optional alias. Clicking the bookmark opens it in your system's default browser.
+- Click a file or folder bookmark to reveal its target in Explorer. Files also open in a persistent editor tab. Folders are selected within the current workspace.
+- Press **Ctrl+B** or run **Project Bookmarks: Open Bookmark** to search bookmarks from every folder in the workspace. Type to filter by name, path, or URL, use the arrow keys to select, and press **Enter** to open. The shortcut takes over VS Code's default **Ctrl+B** in an open workspace.
+- Hover for the full relative path or URL. Use the entry's pencil to change its alias and the × to remove it.
 - Drag entries onto another entry to place them before it, or into the list's empty area to move them to the end. Ordering stays within each project root.
-- Use **Project Bookmarks: Edit Bookmarks Configuration** to edit paths directly or repair missing targets.
+- Use **Project Bookmarks: Edit Bookmarks Configuration** to edit paths or URLs directly or repair missing targets.
 
-Rows use your file icon theme, native keyboard navigation, and tooltips so short aliases work well in narrow sidebars. VS Code controls the view's exact placement and size; the extension cannot pin buttons inside Explorer's file tree.
+Files and folders use your file icon theme. Web links use an external-link icon. All rows support native keyboard navigation and tooltips. VS Code controls the view's exact placement and size.
 
 ## Project configuration
 
@@ -33,12 +34,13 @@ Bookmarks are saved in `.vscode/file-bookmarks.json` in each workspace root. You
   "version": 1,
   "bookmarks": [
     { "id": "app", "path": "src/app.ts", "alias": "App" },
-    { "id": "docs", "path": "docs" }
+    { "id": "docs", "path": "docs" },
+    { "id": "handbook", "url": "https://example.com/handbook?view=team#setup", "alias": "Team Handbook" }
   ]
 }
 ```
 
-IDs and target paths must be unique within a root. Paths use forward slashes and stay within that root; `.` bookmarks the root itself. The array defines display order. Blank aliases use the file/folder name. Strict JSON validation and completion are included.
+Each bookmark has one target field, either `path` or `url`. IDs and targets must be unique within a root. Paths use forward slashes and stay within that root. Use `.` to bookmark the root itself. The array defines display order. Blank aliases display the file or folder name or the full URL. Strict JSON validation and completion are included.
 
 Each root gets a group in a multi-root workspace. Renames made through VS Code within a root update bookmarks, including children of renamed folders. Moves between roots and external filesystem renames need a path edit. Deleted or inaccessible targets remain visible with a warning. Configuration changes on disk are picked up automatically. Invalid or unsaved configuration blocks changes until fixed or saved.
 

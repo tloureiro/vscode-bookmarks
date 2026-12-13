@@ -25,3 +25,21 @@ test('rename updates descendants without changing aliases or sibling prefixes', 
   assert.deepEqual(renamePaths(bookmarks, 'src', 'lib'), [{ ...a, path: 'lib/one.ts', alias: 'Main' }, b, bookmarks[2]]);
   assert.equal(renamePaths([a], a.path, 'two.ts')[0].path, 'two.ts');
 });
+test('web bookmarks preserve encoded URLs, use the URL as a fallback label, and survive path renames', () => {
+  const url = 'https://example.com/a%2Fb?search=x%26y#guide';
+  const link = { id: 'link', url };
+  const config = parseConfig(JSON.stringify({ version: 1, bookmarks: [a, { ...link, url: ` ${url} ` }] }));
+  assert.deepEqual(config.bookmarks, [a, link]);
+  assert.equal(label(link, 'project'), url);
+  assert.equal(label({ ...link, alias: 'Guide' }, 'project'), 'Guide');
+  assert.deepEqual(renamePaths(config.bookmarks, '.', 'new-root'), [{ ...a, path: 'new-root/src/one.ts' }, link]);
+});
+test('web bookmarks require exactly one target and a full HTTP or HTTPS URL', () => {
+  for (const url of ['example.com', 'https:example.com', 'https:///example.com', 'http://', 'https://bad host', 'file:///tmp/file', 'command:workbench.action.reloadWindow']) {
+    assert.throws(() => parseConfig(JSON.stringify({ version: 1, bookmarks: [{ id: 'link', url }] })), /full web URL/);
+  }
+  const url = 'http://localhost:3000/docs';
+  for (const bookmarks of [[{ ...a, url }], [{ id: 'link' }], [{ id: 'a', url }, { id: 'b', url }], [a, { id: a.id, url }]]) {
+    assert.throws(() => parseConfig(JSON.stringify({ version: 1, bookmarks })));
+  }
+});

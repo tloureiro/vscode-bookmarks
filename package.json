@@ -1,7 +1,7 @@
 {
   "name": "project-file-bookmarks",
   "displayName": "Project Bookmarks",
-  "description": "Quick access to project files and folders in Explorer.",
+  "description": "Quick access to project files, folders, and web links in Explorer.",
   "version": "0.1.0",
   "publisher": "tloureiro",
   "license": "MIT",
@@ -38,6 +38,12 @@
         "title": "Add Bookmark",
         "category": "Project Bookmarks",
         "icon": "$(add)"
+      },
+      {
+        "command": "projectBookmarks.addLink",
+        "title": "Add Link Bookmark",
+        "category": "Project Bookmarks",
+        "icon": "$(link)"
       },
       {
         "command": "projectBookmarks.open",
@@ -85,6 +91,11 @@
           "group": "navigation"
         },
         {
+          "command": "projectBookmarks.addLink",
+          "when": "view == projectBookmarks",
+          "group": "navigation@1"
+        },
+        {
           "command": "projectBookmarks.editConfig",
           "when": "view == projectBookmarks",
           "group": "configuration"
@@ -116,7 +127,7 @@
     "viewsWelcome": [
       {
         "view": "projectBookmarks",
-        "contents": "Keep project files and folders close at hand.\n[Add Bookmark](command:projectBookmarks.add)\nOr right-click a file or folder in Explorer."
+        "contents": "[Add Bookmark](command:projectBookmarks.add)\n[Add Link Bookmark](command:projectBookmarks.addLink)\nOr right-click a file or folder in Explorer."
       }
     ],
     "jsonValidation": [
