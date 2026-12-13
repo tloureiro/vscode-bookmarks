@@ -20,8 +20,15 @@ export async function run(): Promise<void> {
   assert.equal(provider.getTreeItem(file).label, 'Hello');
   await vscode.commands.executeCommand('projectBookmarks.add', vscode.Uri.joinPath(first.uri, 'hello.txt'));
   assert.equal((await provider.store.read(first)).bookmarks.length, 2, 'duplicate add does not prompt or duplicate');
+  const target = vscode.Uri.joinPath(first.uri, 'hello.txt').toString();
+  const picking = vscode.commands.executeCommand('projectBookmarks.open');
+  await eventually(async () => {
+    await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+    return vscode.window.activeTextEditor?.document.uri.toString() === target;
+  }, 'the picker opens the first bookmark with an empty filter');
+  await picking;
   await vscode.commands.executeCommand('projectBookmarks.open', file);
-  assert.equal(vscode.window.activeTextEditor?.document.uri.toString(), vscode.Uri.joinPath(first.uri, 'hello.txt').toString());
+  assert.equal(vscode.window.activeTextEditor?.document.uri.toString(), target);
   await vscode.commands.executeCommand('projectBookmarks.open', folder);
   assert.equal(vscode.workspace.workspaceFolders!.length, 2, 'folder navigation preserves workspace');
   const transfer = new vscode.DataTransfer();
@@ -30,7 +37,10 @@ export async function run(): Promise<void> {
   const renamed = new vscode.WorkspaceEdit();
   renamed.renameFile(vscode.Uri.joinPath(first.uri, 'docs'), vscode.Uri.joinPath(first.uri, 'guides'));
   await vscode.workspace.applyEdit(renamed);
-  await eventually(async () => (await provider.store.read(first)).bookmarks[0].path === 'guides', 'rename persists the new folder path');
+  await eventually(async () => {
+    const [firstNode] = await provider.getChildren(roots[0]);
+    return firstNode?.type === 'bookmark' && firstNode.bookmark.path === 'guides';
+  }, 'rename persists the new folder path');
   const refreshed = new Promise<void>((resolve, reject) => {
     const timeout = setTimeout(() => { listener.dispose(); reject(new Error('Configuration watcher did not refresh the tree.')); }, 5000);
     const listener = provider.onDidChangeTreeData(async () => {

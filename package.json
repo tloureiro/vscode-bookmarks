@@ -63,6 +63,13 @@
         "icon": "$(go-to-file)"
       }
     ],
+    "keybindings": [
+      {
+        "command": "projectBookmarks.open",
+        "key": "ctrl+b",
+        "when": "workspaceFolderCount > 0"
+      }
+    ],
     "menus": {
       "explorer/context": [
         {
@@ -96,10 +103,6 @@
         }
       ],
       "commandPalette": [
-        {
-          "command": "projectBookmarks.open",
-          "when": "false"
-        },
         {
           "command": "projectBookmarks.rename",
           "when": "false"

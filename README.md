@@ -17,6 +17,7 @@ The script installs locked development dependencies, builds a VSIX, and installs
 - Open a project and find **Bookmarks** in Explorer. Drag its header to position it near Outline or Timeline, and resize it using the divider.
 - Right-click a file or folder → **Add Bookmark**, or use the Bookmarks header's **+** button. Enter an alias, or leave it blank to use the target's name.
 - Click a bookmark to reveal its target in Explorer. Files also open in a persistent editor tab; folders are selected without changing the workspace.
+- Press **Ctrl+B** or run **Project Bookmarks: Open Bookmark** to search bookmarks from every folder in the workspace. Type to filter by name or path, use the arrow keys to select, and press **Enter** to open. The shortcut takes over VS Code's default **Ctrl+B** in an open workspace.
 - Hover for the full relative path. Use the entry's pencil to change its alias and the × to remove it.
 - Drag entries onto another entry to place them before it, or into the list's empty area to move them to the end. Ordering stays within each project root.
 - Use **Project Bookmarks: Edit Bookmarks Configuration** to edit paths directly or repair missing targets.

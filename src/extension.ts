@@ -97,13 +97,40 @@ export async function openBookmark(node: BookmarkNode): Promise<void> {
     if (choice) await vscode.commands.executeCommand('projectBookmarks.editConfig', node);
   }
 }
+async function pickBookmark(provider: BookmarksProvider): Promise<BookmarkNode | undefined> {
+  const roots = vscode.workspace.workspaceFolders ?? [];
+  const groups = await Promise.all(roots.map(root => provider.getChildren({ type: 'root', root })));
+  const nodes = groups.flat();
+  const items = nodes.filter(node => node.type === 'bookmark').map(node => ({
+    label: label(node.bookmark, node.root.name),
+    description: roots.length > 1 ? `${node.root.name}/${node.bookmark.path}` : node.bookmark.path,
+    detail: node.missing ? 'Target unavailable' : undefined,
+    node,
+  }));
+  if (!items.length) {
+    const error = nodes.find(node => node.type === 'error');
+    if (error) void vscode.window.showWarningMessage(error.message);
+    else void vscode.window.showInformationMessage('No bookmarks in the current workspace.');
+    return;
+  }
+
+  const selected = await vscode.window.showQuickPick(items, {
+    title: 'Bookmarks',
+    placeHolder: 'Filter by name or path',
+    matchOnDescription: true,
+  });
+  return selected?.node;
+}
 export function activate(context: vscode.ExtensionContext): BookmarksProvider {
   const provider = new BookmarksProvider();
   const view = vscode.window.createTreeView('projectBookmarks', { treeDataProvider: provider, dragAndDropController: provider, canSelectMany: true });
   const register = (name: string, handler: (...args: any[]) => unknown) => context.subscriptions.push(vscode.commands.registerCommand(`projectBookmarks.${name}`, async (...args) => {
     try { return await handler(...args); } catch (error) { void vscode.window.showErrorMessage(message(error)); }
   }));
-  register('open', async (node?: BookmarkNode) => { if (node?.type === 'bookmark') await openBookmark(node); });
+  register('open', async (node?: BookmarkNode) => {
+    const bookmark = node?.type === 'bookmark' ? node : await pickBookmark(provider);
+    if (bookmark) await openBookmark(bookmark);
+  });
   register('add', async (input?: vscode.Uri) => {
     let uri = input instanceof vscode.Uri ? input : undefined;
     if (!uri) {
