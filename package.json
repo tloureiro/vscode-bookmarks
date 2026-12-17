@@ -52,7 +52,7 @@
       },
       {
         "command": "projectBookmarks.rename",
-        "title": "Rename Alias",
+        "title": "Edit Bookmark",
         "category": "Project Bookmarks",
         "icon": "$(edit)"
       },

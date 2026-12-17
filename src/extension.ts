@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { randomUUID } from 'node:crypto';
+import { showLinkEditor } from './editLink';
 import { Bookmark, BookmarkTarget, label, normalizeUrl, reorder, renamePaths } from './model';
 import { BookmarkStore, configUri, relativeTarget } from './store';
 
@@ -195,16 +196,30 @@ export function activate(context: vscode.ExtensionContext): BookmarksProvider {
   });
   register('rename', async (node?: BookmarkNode) => {
     if (node?.type !== 'bookmark') return;
+    const { id, url: originalUrl, alias: originalAlias } = node.bookmark;
+    const save = async ({ alias, url }: { alias: string; url?: string }) => {
+      await provider.store.update(node.root, config => {
+        const bookmark = config.bookmarks.find(b => b.id === id);
+        if (!bookmark || bookmark.url !== originalUrl || bookmark.alias !== originalAlias) {
+          throw new Error('The bookmark changed while you were editing it. Please try again.');
+        }
+        if (url !== undefined) bookmark.url = url;
+        const name = alias.trim();
+        if (name) bookmark.alias = name;
+        else delete bookmark.alias;
+      });
+      provider.refresh();
+    };
+    if (originalUrl !== undefined) {
+      showLinkEditor({ alias: originalAlias ?? '', url: originalUrl }, save);
+      return;
+    }
     const alias = await vscode.window.showInputBox({
       title: 'Rename bookmark alias',
-      value: node.bookmark.alias ?? '',
-      prompt: node.bookmark.url === undefined ? 'Leave blank to use the file or folder name.' : 'Leave blank to show the full URL.',
+      value: originalAlias ?? '',
+      prompt: 'Leave blank to use the file or folder name.',
     });
-    if (alias === undefined) return;
-    await provider.store.update(node.root, config => {
-      const bookmark = config.bookmarks.find(b => b.id === node.bookmark.id);
-      if (bookmark) { delete bookmark.alias; if (alias.trim()) bookmark.alias = alias.trim(); }
-    }); provider.refresh();
+    if (alias !== undefined) await save({ alias });
   });
   register('remove', async (node?: BookmarkNode) => {
     if (node?.type !== 'bookmark') return;

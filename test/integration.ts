@@ -41,7 +41,7 @@ export async function run(): Promise<void> {
     const [firstNode] = await provider.getChildren(roots[0]);
     return firstNode?.type === 'bookmark' && firstNode.bookmark.path === 'guides';
   }, 'rename persists the new folder path');
-  const url = 'https://example.com/a%2Fb?search=x%26y#guide';
+  const url = 'https://example.com/a%2Fb?search=x%26y&view=team#guide';
   await provider.store.update(first, config => { config.bookmarks.unshift({ id: 'link', url, alias: 'Guide' }); });
   const [link] = await provider.getChildren(roots[0]);
   assert.equal(link.type, 'bookmark');
@@ -63,6 +63,55 @@ export async function run(): Promise<void> {
     }, 'the picker opens the first web bookmark');
     await pickingLink;
     assert.deepEqual(opened, [url, url]);
+
+    const editedUrl = 'https://example.com/new%2Fguide?view=team#overview';
+    const createWebviewPanel = vscode.window.createWebviewPanel;
+    let panel: vscode.WebviewPanel | undefined;
+    let receive: ((data: unknown) => unknown) | undefined;
+    let closed = false;
+    const replies: unknown[] = [];
+    vscode.window.createWebviewPanel = (...args) => {
+      const editor = createWebviewPanel(...args);
+      panel = editor;
+      closed = false;
+      editor.onDidDispose(() => { closed = true; });
+      const originalEvent = editor.webview.onDidReceiveMessage;
+      const receiveMessage: vscode.Event<unknown> = listener => {
+        receive = listener;
+        return originalEvent(listener);
+      };
+      Object.defineProperty(editor.webview, 'onDidReceiveMessage', { value: receiveMessage });
+      editor.webview.postMessage = async data => { replies.push(data); return true; };
+      return editor;
+    };
+    try {
+      await vscode.commands.executeCommand('projectBookmarks.rename', link);
+      assert.ok(receive && panel);
+      const form = panel.webview.html.match(/<form\b[^>]*>([\s\S]*?)<\/form>/)?.[1];
+      assert.ok(form, 'the pencil opens one form');
+      assert.match(form, /<input id="alias"[^>]*value="Guide"/);
+      assert.match(form, /<input id="url"[^>]*value="https:\/\/example\.com\/a%2Fb\?search=x%26y&amp;view=team#guide"/);
+      await receive({ type: 'cancel' });
+      assert.ok(closed);
+      assert.deepEqual((await provider.store.read(first)).bookmarks[0], link.bookmark, 'canceling preserves both fields');
+
+      await vscode.commands.executeCommand('projectBookmarks.rename', link);
+      await receive({ type: 'save', url: 'file:///tmp/doc', alias: 'Team Guide' });
+      assert.match(String((replies[0] as { error: string }).error), /full web URL/);
+      assert.equal(closed, false, 'the form stays open for corrections');
+      assert.deepEqual((await provider.store.read(first)).bookmarks[0], link.bookmark);
+
+      await receive({ type: 'save', url: ` ${editedUrl} `, alias: ' Team Guide ' });
+      assert.ok(closed, 'the form closes after saving both fields');
+      const [editedLink] = await provider.getChildren(roots[0]);
+      assert.equal(editedLink.type, 'bookmark');
+      assert.deepEqual(editedLink.bookmark, { id: 'link', url: editedUrl, alias: 'Team Guide' });
+      assert.equal(provider.getTreeItem(editedLink).label, 'Team Guide');
+      await vscode.commands.executeCommand('projectBookmarks.open', editedLink);
+      assert.deepEqual(opened, [url, url, editedUrl]);
+    } finally {
+      vscode.window.createWebviewPanel = createWebviewPanel;
+    }
   } finally {
     vscode.env.openExternal = openExternal;
   }

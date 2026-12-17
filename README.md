@@ -19,7 +19,7 @@ The script installs locked development dependencies, builds a VSIX, and installs
 - Click the link icon in the Bookmarks header or run **Project Bookmarks: Add Link Bookmark**. Paste a full `https://` or `http://` URL and enter an optional alias. Clicking the bookmark opens it in your system's default browser.
 - Click a file or folder bookmark to reveal its target in Explorer. Files also open in a persistent editor tab. Folders are selected within the current workspace.
 - Press **Ctrl+B** or run **Project Bookmarks: Open Bookmark** to search bookmarks from every folder in the workspace. Type to filter by name, path, or URL, use the arrow keys to select, and press **Enter** to open. The shortcut takes over VS Code's default **Ctrl+B** in an open workspace.
-- Hover for the full relative path or URL. Use the entry's pencil to change its alias and the × to remove it.
+- Hover for the full relative path or URL. Use the pencil to edit a bookmark's label. For web links, the pencil opens a form with both the label and URL. Press **Ctrl+S** or **⌘S** in the form to save. Use the × to remove a bookmark.
 - Drag entries onto another entry to place them before it, or into the list's empty area to move them to the end. Ordering stays within each project root.
 - Use **Project Bookmarks: Edit Bookmarks Configuration** to edit paths or URLs directly or repair missing targets.
 
